@@ -1,0 +1,17 @@
+[package]
+name = "shared"
+description = "Tipovi zajednički za Ogilenko server i aplikaciju za telefon"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+# Samo čisti tipovi - bez actix-a, sqlx-a ili Android zavisnosti,
+# da bi se crate kompajlirao i za server (Windows) i za telefon (Android)
+[dependencies]
+serde = { workspace = true }
+# Rok trajanja putuje kao `NaiveDate` ("2027-03-15") - isti tip koji server upisuje u bazu
+chrono = { workspace = true }
+
+[dev-dependencies]
+# Testovi proveravaju tačan JSON koji ide preko mreže
+serde_json = { workspace = true }

@@ -1,0 +1,62 @@
+﻿[package]
+name = "mobile"
+description = "Ogilenko skener - Android aplikacija (čist Rust, bez Jave)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+# Android učitava aplikaciju kao deljenu biblioteku (libmobile.so) preko NativeActivity
+crate-type = ["cdylib"]
+
+[dependencies]
+shared = { workspace = true }
+log = { workspace = true }
+# Dekodiranje barkodova (port ZXing-a) - bez `image` crate-a, samo čitači koji nam trebaju.
+# Nije samo za Android, da bi se dekoder testirao i na Windowsu (`cargo test -p mobile`)
+rxing = { version = "0.9.3", default-features = false, features = ["decoders", "oned", "qrcode", "encoding_rs"] }
+
+[dev-dependencies]
+# Testovi iscrtavaju barkodove koje dekoder posle čita
+rxing = { version = "0.9.3", default-features = false, features = ["decoders", "encoders", "oned", "qrcode", "encoding_rs"] }
+
+# Android zavisnosti samo za Android target - na Windowsu se kompajliraju samo moduli
+# bez Androida (obrada kadra, dekoder), pa `cargo check --workspace` i dalje prolazi
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.15.1"
+# egui UI; "android-native-activity" = ulaz preko ugrađene NativeActivity (bez Jave i Gradle-a)
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "android-native-activity", "default_fonts"] }
+# Samo zbog tipa `AndroidApp` u `android_main` - mora biti ista verzija koju koristi eframe
+winit = { version = "0.30.13", default-features = false, features = ["android-native-activity"] }
+# Kamera: NDK Camera2 (ndk-sys) + AImageReader (ndk "media") - ista verzija koju koristi android-activity.
+# AImageReader postoji od API 24, što je i naš min_sdk_version
+ndk = { version = "0.9.0", features = ["media", "api-level-24"] }
+ndk-sys = "0.6.0"
+# Dozvola za kameru se traži u toku rada (Activity.requestPermissions preko JNI-ja)
+jni = "0.21.1"
+
+# --- cargo-apk: opis APK-a (umesto AndroidManifest.xml i Gradle-a) ---
+[package.metadata.android]
+package = "rs.ogilenko.skener"
+apk_name = "ogilenko-skener"
+build_targets = ["aarch64-linux-android"]
+
+[package.metadata.android.sdk]
+min_sdk_version = 24 # NDK Camera2 API postoji od Androida 7
+target_sdk_version = 33
+
+[package.metadata.android.application]
+label = "Ogilenko skener"
+
+[package.metadata.android.application.activity]
+orientation = "portrait"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.CAMERA"
+
+[[package.metadata.android.uses_feature]]
+name = "android.hardware.camera"
+required = true
