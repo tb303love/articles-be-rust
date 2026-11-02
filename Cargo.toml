@@ -1,5 +1,37 @@
 [workspace]
-members = [
-    "backend"
-]
+members = ["backend", "shared", "mobile"]
+# `cargo build` / `cargo check` iz root-a gradi samo server (kao do sada).
+# Aplikacija za telefon se gradi posebno: `cargo apk run -p mobile`
+default-members = ["backend"]
 resolver = "2"
+
+# Zajednički podaci paketa - član ih preuzima sa `version.workspace = true` itd.
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Darko Damljanovic"]
+
+# Zavisnosti koje koristi više članova: verzija (i osnovni feature-i) samo ovde.
+# Član piše `serde = { workspace = true }`, a po potrebi dodaje svoje feature-e
+# (`tokio = { workspace = true, features = ["full"] }` - feature-i se sabiraju).
+# Zavisnosti koje koristi samo jedan član (actix, sqlx, egui...) ostaju u njegovom Cargo.toml.
+[workspace.dependencies]
+# Interni crate-ovi
+shared = { path = "shared" }
+
+# Serijalizacija - tipovi koji putuju između servera i telefona
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0.150"
+chrono = { version = "0.4", features = ["serde"] }
+
+# Asinhrono izvršavanje i logovanje
+tokio = "1.38"
+log = "0.4"
+
+# TLS - server ga koristi za HTTPS, telefon za proveru (pinning) sertifikata servera
+rustls = { version = "0.23", features = ["ring"] }
+
+# Neoptimizovan dekoder barkodova je na telefonu presporo za čitanje uživo,
+# pa se i u debug buildu (`cargo apk run -p mobile`) kompajlira optimizovano
+[profile.dev.package.rxing]
+opt-level = 3

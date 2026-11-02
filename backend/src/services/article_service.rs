@@ -1,3 +1,4 @@
+use crate::dto::barcode_dto::{StockReceiptRequest, StockReceiptResponse};
 use crate::dto::{
    ArticleCategory, ArticleCreateRequest, ArticleRelations, ArticleResponse,
    ArticleStockInputDto, ArticleUpdateRequest, BulkImportItem, BulkImportResponse,
@@ -567,6 +568,72 @@ impl ArticleService {
 
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Prijem robe sa telefona: nova serija za artikal sa datim barkodom
+    pub async fn receive_stock(
+        &self,
+        pool: &MySqlPool,
+        request: StockReceiptRequest,
+    ) -> Result<StockReceiptResponse, ApiError> {
+        let barcode = request.barcode.trim();
+        if barcode.is_empty() {
+            return Err(ApiError::BadRequest("Barkod je prazan.".into()));
+        }
+        if request.quantity == 0 {
+            return Err(ApiError::BadRequest("Količina mora biti veća od 0.".into()));
+        }
+
+        // TODO: nepoznat barkod proslediti na PC, da se otvori forma za novi artikal
+        let ne_postoji = || ApiError::NotFound(format!("Artikal sa barkodom {} ne postoji.", barcode));
+        let article_id = match self.barcode_repo.find_article_id_by_barcode(barcode).await {
+            Ok(id) => id,
+            Err(sqlx::Error::RowNotFound) => return Err(ne_postoji()),
+            Err(e) => return Err(e.into()),
+        };
+        let article = self
+            .article_repo
+            .find_by_id(article_id)
+            .await?
+            .ok_or_else(ne_postoji)?;
+
+        let stock = ArticleStockInputDto {
+            quantity: request.quantity,
+            expiration_date: request.expiration_date,
+            // Prazna serija sa telefona je isto što i serija koja nije upisana
+            batch_number: request
+                .batch_number
+                .map(|serija| serija.trim().to_string())
+                .filter(|serija| !serija.is_empty()),
+        };
+
+        let mut tx = pool.begin().await?;
+        let conn = &mut *tx;
+
+        // Paket nema sopstvenu zalihu - prodaje se iz zaliha svojih komponenti
+        if self.composition_repo.is_bundle(article_id, conn).await? {
+            return Err(ApiError::BadRequest(format!(
+                "\"{}\" je paket - roba se prima za njegove komponente.",
+                article.name
+            )));
+        }
+        self.stock_repo
+            .save_stocks(article_id, std::slice::from_ref(&stock), conn)
+            .await?;
+
+        tx.commit().await?;
+
+        let total_quantity = self
+            .stock_repo
+            .find_stocks_by_article_ids(&[article_id])
+            .await?
+            .iter()
+            .map(|s| s.quantity)
+            .sum();
+        Ok(StockReceiptResponse {
+            article_name: article.name,
+            total_quantity,
+        })
     }
 
     pub async fn find_by_barcode(&self, code: &str) -> Result<ArticleResponse, ApiError> {
