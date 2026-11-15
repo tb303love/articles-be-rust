@@ -6,10 +6,12 @@
 
 use ndk::native_window::NativeWindow;
 use ndk_sys as ffi;
-use std::ffi::{c_int, c_void, CStr, CString};
-use std::mem::MaybeUninit;
-use std::ptr::{self, NonNull};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::{
+    ffi::{c_int, c_void, CStr, CString},
+    mem::MaybeUninit,
+    ptr::{self, NonNull},
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 // ndk-sys ima deklaracije Camera2 funkcija, ali ne linkuje biblioteku u kojoj su
 #[link(name = "camera2ndk")]
@@ -42,9 +44,18 @@ omotac!(
 );
 omotac!(Uredjaj(ffi::ACameraDevice), ffi::ACameraDevice_close);
 omotac!(Zahtev(ffi::ACaptureRequest), ffi::ACaptureRequest_free);
-omotac!(CiljZahteva(ffi::ACameraOutputTarget), ffi::ACameraOutputTarget_free);
-omotac!(IzlazSesije(ffi::ACaptureSessionOutput), ffi::ACaptureSessionOutput_free);
-omotac!(Kontejner(ffi::ACaptureSessionOutputContainer), ffi::ACaptureSessionOutputContainer_free);
+omotac!(
+    CiljZahteva(ffi::ACameraOutputTarget),
+    ffi::ACameraOutputTarget_free
+);
+omotac!(
+    IzlazSesije(ffi::ACaptureSessionOutput),
+    ffi::ACaptureSessionOutput_free
+);
+omotac!(
+    Kontejner(ffi::ACaptureSessionOutputContainer),
+    ffi::ACaptureSessionOutputContainer_free
+);
 
 struct Sesija(NonNull<ffi::ACameraCaptureSession>);
 
@@ -77,10 +88,13 @@ impl Menadzer {
         // Kopiraju se pre nego što se lista obriše.
         let ids = unsafe {
             let lista = lista.as_ref();
-            niz(lista.cameraIds, u32::try_from(lista.numCameras).unwrap_or(0))
-                .iter()
-                .map(|&id| CStr::from_ptr(id).to_owned())
-                .collect()
+            niz(
+                lista.cameraIds,
+                u32::try_from(lista.numCameras).unwrap_or(0),
+            )
+            .iter()
+            .map(|&id| CStr::from_ptr(id).to_owned())
+            .collect()
         };
         // SAFETY: lista je dobijena od `getCameraIdList` i briše se tačno jednom
         unsafe { ffi::ACameraManager_deleteCameraIdList(lista.as_ptr()) };
@@ -111,10 +125,16 @@ impl Metapodaci {
         Some(unsafe { niz(ulaz.data.i32_, ulaz.count) })
     }
 
-    fn ulaz(&self, oznaka: ffi::acamera_metadata_tag, tip: u32) -> Option<ffi::ACameraMetadata_const_entry> {
+    fn ulaz(
+        &self,
+        oznaka: ffi::acamera_metadata_tag,
+        tip: u32,
+    ) -> Option<ffi::ACameraMetadata_const_entry> {
         let mut ulaz = MaybeUninit::uninit();
         // SAFETY: metapodaci su živi, `ulaz` je mesto za upis jedne strukture
-        let status = unsafe { ffi::ACameraMetadata_getConstEntry(self.0.as_ptr(), oznaka.0, ulaz.as_mut_ptr()) };
+        let status = unsafe {
+            ffi::ACameraMetadata_getConstEntry(self.0.as_ptr(), oznaka.0, ulaz.as_mut_ptr())
+        };
         if status != ffi::camera_status_t::ACAMERA_OK {
             return None;
         }
@@ -158,7 +178,14 @@ impl Snimanje {
         let uredjaj = Uredjaj(napravi("otvaranje kamere", |p| {
             // SAFETY: menadžer je živ, `id` je C string, a kontekst je `&'static`,
             // pa važi i ako NDK pozove povratni poziv posle gašenja
-            unsafe { ffi::ACameraManager_openCamera(menadzer.0.as_ptr(), id.as_ptr(), &mut povratni_uredjaj, p) }
+            unsafe {
+                ffi::ACameraManager_openCamera(
+                    menadzer.0.as_ptr(),
+                    id.as_ptr(),
+                    &mut povratni_uredjaj,
+                    p,
+                )
+            }
         })?);
 
         let zahtev = Zahtev(napravi("zahtev za snimanje", |p| {
@@ -176,14 +203,22 @@ impl Snimanje {
             unsafe { ffi::ACameraOutputTarget_create(ptr_prozora, p) }
         })?);
         // SAFETY: zahtev i cilj su živi
-        proveri(unsafe { ffi::ACaptureRequest_addTarget(zahtev.0.as_ptr(), cilj.0.as_ptr()) }, "izlaz zahteva")?;
+        proveri(
+            unsafe { ffi::ACaptureRequest_addTarget(zahtev.0.as_ptr(), cilj.0.as_ptr()) },
+            "izlaz zahteva",
+        )?;
 
         // Neprekidno izoštravanje - bez njega barkod iz blizine ostaje mutan.
         // Nije kritično ako kamera ne podržava (fiksni fokus), pa se greška samo loguje.
         let fokus = ffi::acamera_metadata_enum_acamera_control_af_mode::ACAMERA_CONTROL_AF_MODE_CONTINUOUS_PICTURE.0 as u8;
         // SAFETY: zahtev je živ, a `fokus` je jedna vrednost kako i kaže `count` = 1
         let status = unsafe {
-            ffi::ACaptureRequest_setEntry_u8(zahtev.0.as_ptr(), ffi::acamera_metadata_tag::ACAMERA_CONTROL_AF_MODE.0, 1, &fokus)
+            ffi::ACaptureRequest_setEntry_u8(
+                zahtev.0.as_ptr(),
+                ffi::acamera_metadata_tag::ACAMERA_CONTROL_AF_MODE.0,
+                1,
+                &fokus,
+            )
         };
         if status != ffi::camera_status_t::ACAMERA_OK {
             log::warn!("Kamera ne podržava neprekidno izoštravanje: {}", status.0);
@@ -198,7 +233,12 @@ impl Snimanje {
             unsafe { ffi::ACaptureSessionOutputContainer_create(p) }
         })?);
         // SAFETY: kontejner i izlaz su živi
-        proveri(unsafe { ffi::ACaptureSessionOutputContainer_add(kontejner.0.as_ptr(), izlaz.0.as_ptr()) }, "sesija")?;
+        proveri(
+            unsafe {
+                ffi::ACaptureSessionOutputContainer_add(kontejner.0.as_ptr(), izlaz.0.as_ptr())
+            },
+            "sesija",
+        )?;
 
         let povratni_sesija = ffi::ACameraCaptureSession_stateCallbacks {
             context: ptr::null_mut(),
@@ -208,7 +248,14 @@ impl Snimanje {
         };
         let sesija = Sesija(napravi("pokretanje sesije", |p| {
             // SAFETY: uređaj i kontejner su živi
-            unsafe { ffi::ACameraDevice_createCaptureSession(uredjaj.0.as_ptr(), kontejner.0.as_ptr(), &povratni_sesija, p) }
+            unsafe {
+                ffi::ACameraDevice_createCaptureSession(
+                    uredjaj.0.as_ptr(),
+                    kontejner.0.as_ptr(),
+                    &povratni_sesija,
+                    p,
+                )
+            }
         })?);
         let mut zahtevi = [zahtev.0.as_ptr()];
         // SAFETY: sesija i zahtev su živi, niz ima tačno jedan zahtev
@@ -237,7 +284,10 @@ impl Snimanje {
 }
 
 /// Pravi NDK objekat preko izlaznog parametra i proverava da nije null
-fn napravi<T>(korak: &str, f: impl FnOnce(&mut *mut T) -> ffi::camera_status_t) -> Result<NonNull<T>, String> {
+fn napravi<T>(
+    korak: &str,
+    f: impl FnOnce(&mut *mut T) -> ffi::camera_status_t,
+) -> Result<NonNull<T>, String> {
     let mut objekat = ptr::null_mut();
     proveri(f(&mut objekat), korak)?;
     NonNull::new(objekat).ok_or_else(|| format!("Kamera: {korak} nije uspelo (prazan rezultat)."))
@@ -247,7 +297,10 @@ fn proveri(status: ffi::camera_status_t, korak: &str) -> Result<(), String> {
     if status == ffi::camera_status_t::ACAMERA_OK {
         Ok(())
     } else {
-        Err(format!("Kamera: {korak} nije uspelo (status {}).", status.0))
+        Err(format!(
+            "Kamera: {korak} nije uspelo (status {}).",
+            status.0
+        ))
     }
 }
 
@@ -276,7 +329,11 @@ unsafe extern "C" fn uredjaj_iskljucen(kontekst: *mut c_void, _uredjaj: *mut ffi
     unsafe { oznaci_prekid(kontekst) };
 }
 
-unsafe extern "C" fn greska_uredjaja(kontekst: *mut c_void, _uredjaj: *mut ffi::ACameraDevice, greska: c_int) {
+unsafe extern "C" fn greska_uredjaja(
+    kontekst: *mut c_void,
+    _uredjaj: *mut ffi::ACameraDevice,
+    greska: c_int,
+) {
     log::error!("Greška kamere: {greska}");
     // SAFETY: NDK prosleđuje kontekst iz `ACameraDevice_StateCallbacks`
     unsafe { oznaci_prekid(kontekst) };
