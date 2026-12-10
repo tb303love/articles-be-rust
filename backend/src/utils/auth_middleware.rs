@@ -4,8 +4,8 @@ use crate::context::AppContext; // Pretpostavka da je ovde tvoj AppContext
 use crate::error::ApiError;
 use crate::models::UserRole;
 use actix_web::{
-   dev::{forward_ready, Service, ServiceRequest, ServiceResponse, Transform},
-   web, Error, HttpMessage,
+    dev::{forward_ready, Service, ServiceRequest, ServiceResponse, Transform},
+    web, Error, HttpMessage,
 };
 use futures_util::future::LocalBoxFuture;
 use serde::{Deserialize, Serialize};

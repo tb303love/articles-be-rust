@@ -16,7 +16,10 @@ const JSON_LIMIT: usize = 10 * 1024 * 1024;
 pub fn _404<B: MessageBody + 'static>(
     res: ServiceResponse<B>,
 ) -> actix_web::Result<ErrorHandlerResponse<B>> {
-    if !matches!(res.response().body().size(), BodySize::None | BodySize::Sized(0)) {
+    if !matches!(
+        res.response().body().size(),
+        BodySize::None | BodySize::Sized(0)
+    ) {
         return Ok(ErrorHandlerResponse::Response(res.map_into_left_body()));
     }
 
@@ -35,7 +38,8 @@ pub fn json_config() -> JsonConfig {
         .limit(JSON_LIMIT)
         .error_handler(|err, _req| {
             let greska = match &err {
-                JsonPayloadError::Overflow { .. } | JsonPayloadError::OverflowKnownLength { .. } => {
+                JsonPayloadError::Overflow { .. }
+                | JsonPayloadError::OverflowKnownLength { .. } => {
                     ApiError::PayloadTooLarge(format!(
                         "Zahtev je veći od dozvoljenih {} MB.",
                         JSON_LIMIT / 1024 / 1024

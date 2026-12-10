@@ -5,8 +5,8 @@ use crate::extractors::article_extractor::ArticleUpload;
 use crate::utils::auth_middleware::Claims;
 use actix_web::web::patch;
 use actix_web::{
-   web::{self, delete, get, post, Data, Json, Path, Query, ReqData},
-   HttpResponse,
+    web::{self, delete, get, post, Data, Json, Path, Query, ReqData},
+    HttpResponse,
 };
 use serde::Deserialize;
 

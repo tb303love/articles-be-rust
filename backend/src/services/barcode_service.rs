@@ -36,7 +36,10 @@ impl BarcodeService {
             .verify_barcode_exists(trimmed_barcode)
             .await?
             .ok_or_else(|| {
-                ApiError::NotFound(format!("Artikal sa barkodom {} ne postoji.", trimmed_barcode))
+                ApiError::NotFound(format!(
+                    "Artikal sa barkodom {} ne postoji.",
+                    trimmed_barcode
+                ))
             })
     }
 }

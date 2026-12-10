@@ -21,7 +21,10 @@ async fn login(ctx: Data<AppContext>, body: Json<LoginRequest>) -> Result<HttpRe
     Ok(HttpResponse::Ok().json(auth_data))
 }
 
-async fn logout(ctx: Data<AppContext>, dto: Json<RefreshRequest>) -> Result<HttpResponse, ApiError> {
+async fn logout(
+    ctx: Data<AppContext>,
+    dto: Json<RefreshRequest>,
+) -> Result<HttpResponse, ApiError> {
     ctx.auth_service().logout(dto.into_inner()).await?;
     Ok(HttpResponse::NoContent().finish())
 }

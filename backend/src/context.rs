@@ -1,10 +1,10 @@
 // src/context.rs
 use crate::config::AppConfig;
 use crate::repositories::{
-   SqlxArticleImageRepository, SqlxArticleRepository, SqlxBarcodeRepository,
-   SqlxCategoryRepository, SqlxCompositionRepository, SqlxOrderRepository,
-   SqlxRefreshTokenRepository, SqlxRefundRepository, SqlxStockRepository, SqlxUserRepository,
-   SqlxWriteOffRepository,
+    SqlxArticleImageRepository, SqlxArticleRepository, SqlxBarcodeRepository,
+    SqlxCategoryRepository, SqlxCompositionRepository, SqlxOrderRepository,
+    SqlxRefreshTokenRepository, SqlxRefundRepository, SqlxStockRepository, SqlxUserRepository,
+    SqlxWriteOffRepository,
 };
 use crate::services::{barcode_service::BarcodeService, ArticleService, AuthService, OrderService};
 use crate::ws::hub::WsHub;

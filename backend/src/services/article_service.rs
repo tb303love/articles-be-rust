@@ -1,15 +1,14 @@
 use crate::dto::barcode_dto::{StockReceiptRequest, StockReceiptResponse};
 use crate::dto::{
-   ArticleCategory, ArticleCreateRequest, ArticleRelations, ArticleResponse,
-   ArticleStockInputDto, ArticleUpdateRequest, BulkImportItem, BulkImportResponse,
-   CategoryNameResponse, ComponentInputDto, ComponentLookup,
+    ArticleCategory, ArticleCreateRequest, ArticleRelations, ArticleResponse, ArticleStockInputDto,
+    ArticleUpdateRequest, BulkImportItem, BulkImportResponse, CategoryNameResponse,
+    ComponentInputDto, ComponentLookup,
 };
 use crate::error::ApiError;
 use crate::models::{Article, ArticleComposition, ArticleImage, ArticleStock, ImageUploadData};
 use crate::repositories::{
-   SqlxArticleImageRepository, SqlxArticleRepository, SqlxBarcodeRepository,
-   SqlxCategoryRepository, SqlxCompositionRepository, SqlxStockRepository,
-   SqlxWriteOffRepository,
+    SqlxArticleImageRepository, SqlxArticleRepository, SqlxBarcodeRepository,
+    SqlxCategoryRepository, SqlxCompositionRepository, SqlxStockRepository, SqlxWriteOffRepository,
 };
 use bigdecimal::BigDecimal;
 use sqlx::{MySqlConnection, MySqlPool};
@@ -252,7 +251,8 @@ impl ArticleService {
         self.category_repo.clean_unused_categories(conn).await?;
 
         // 8. Nova slika na disk, pa commit
-        self.potvrdi_sa_slikom(tx, nova_slika_na_disk.as_ref()).await?;
+        self.potvrdi_sa_slikom(tx, nova_slika_na_disk.as_ref())
+            .await?;
 
         // 9. Fizičko čišćenje hard diska - stara slika tek posle uspešnog commit-a
         if let Some(staro_ime_fajla) = fajl_za_brisanje {
@@ -460,7 +460,11 @@ impl ArticleService {
                 format!("\"{}\"", item.name.trim())
             };
             proveri_cene(
-                [&item.price, &item.admission_price_1, &item.admission_price_2],
+                [
+                    &item.price,
+                    &item.admission_price_1,
+                    &item.admission_price_2,
+                ],
                 &oznaka,
             )?;
         }
@@ -585,7 +589,8 @@ impl ArticleService {
         }
 
         // TODO: nepoznat barkod proslediti na PC, da se otvori forma za novi artikal
-        let ne_postoji = || ApiError::NotFound(format!("Artikal sa barkodom {} ne postoji.", barcode));
+        let ne_postoji =
+            || ApiError::NotFound(format!("Artikal sa barkodom {} ne postoji.", barcode));
         let article_id = match self.barcode_repo.find_article_id_by_barcode(barcode).await {
             Ok(id) => id,
             Err(sqlx::Error::RowNotFound) => return Err(ne_postoji()),
@@ -772,7 +777,10 @@ impl ArticleService {
 
         if result.rows_affected() == 0 {
             // Neko ga je obrisao u međuvremenu
-            return Err(ApiError::NotFound(format!("Artikal #{} ne postoji.", article_id)));
+            return Err(ApiError::NotFound(format!(
+                "Artikal #{} ne postoji.",
+                article_id
+            )));
         }
 
         if let Some(img_id) = artikal.article_image_id {
@@ -830,7 +838,9 @@ fn validiraj_artikal(
             ));
         }
         if Some(c.component_id) == article_id {
-            return Err(ApiError::BadRequest("Paket ne može sadržati sam sebe.".into()));
+            return Err(ApiError::BadRequest(
+                "Paket ne može sadržati sam sebe.".into(),
+            ));
         }
         if !vidjene.insert(c.component_id) {
             return Err(ApiError::BadRequest(format!(

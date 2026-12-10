@@ -2,8 +2,8 @@ use crate::context::AppContext;
 use crate::dto::order_dto::{OrderRequest, OrderTypeQuery};
 use crate::error::ApiError;
 use actix_web::{
-   web::{self, get, patch, post, Data, Json, Path, Query},
-   HttpResponse,
+    web::{self, get, patch, post, Data, Json, Path, Query},
+    HttpResponse,
 };
 
 pub fn rute(cfg: &mut web::ServiceConfig) {

@@ -47,7 +47,10 @@ where
                         }
 
                         let parsed_dto = serde_json::from_slice::<T>(&bytes).map_err(|e| {
-                            ApiError::BadRequest(format!("Neispravan JSON u polju 'article': {}", e))
+                            ApiError::BadRequest(format!(
+                                "Neispravan JSON u polju 'article': {}",
+                                e
+                            ))
                         })?;
                         dto_opt = Some(parsed_dto);
                     }
@@ -88,7 +91,9 @@ where
                                 }
                             }
                             // Polje bez fajla (prazan input) i dalje mora da se isprazni
-                            None => while field.try_next().await.map_err(greska_strima)?.is_some() {},
+                            None => {
+                                while field.try_next().await.map_err(greska_strima)?.is_some() {}
+                            }
                         }
                     }
                     _ => {

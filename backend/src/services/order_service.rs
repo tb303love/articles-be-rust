@@ -1,15 +1,15 @@
 use crate::dto::order_dto::{
-   OrderItemResponse, OrderRequest, OrderResponse, RefundItemResponse, RefundResponse,
-   RevenueSummary,
+    OrderItemResponse, OrderRequest, OrderResponse, RefundItemResponse, RefundResponse,
+    RevenueSummary,
 };
 use crate::error::ApiError;
 use crate::models::{
-   Article, ArticleComposition, ArticleStock, NewOrderArticle, Order, OrderArticle, OrderType,
-   RefundItem,
+    Article, ArticleComposition, ArticleStock, NewOrderArticle, Order, OrderArticle, OrderType,
+    RefundItem,
 };
 use crate::repositories::{
-   SqlxArticleRepository, SqlxCompositionRepository, SqlxOrderRepository, SqlxRefundRepository,
-   SqlxStockRepository,
+    SqlxArticleRepository, SqlxCompositionRepository, SqlxOrderRepository, SqlxRefundRepository,
+    SqlxStockRepository,
 };
 use bigdecimal::BigDecimal;
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
@@ -61,7 +61,9 @@ impl OrderService {
             }
         }
         if stavke.is_empty() {
-            return Err(ApiError::BadRequest("Porudžbina nema nijednu stavku.".into()));
+            return Err(ApiError::BadRequest(
+                "Porudžbina nema nijednu stavku.".into(),
+            ));
         }
 
         let mut tx = pool.begin().await?;
@@ -219,7 +221,10 @@ impl OrderService {
     ) -> Result<OrderResponse, ApiError> {
         // rows_affected je 0 i kada tip već ima tu vrednost, pa postojanje proveravamo posebno
         if self.order_repo.find_by_id(id).await?.is_none() {
-            return Err(ApiError::NotFound(format!("Porudžbina #{} ne postoji.", id)));
+            return Err(ApiError::NotFound(format!(
+                "Porudžbina #{} ne postoji.",
+                id
+            )));
         }
         self.order_repo.update_type(id, order_type).await?;
         self.find_order(id).await
@@ -259,7 +264,11 @@ impl OrderService {
         let refunds = self.refund_repo.find_by_order_ids(&order_ids).await?;
         let refund_ids: Vec<u64> = refunds.iter().map(|r| r.id).collect();
         let mut refund_stavke_map: HashMap<u64, Vec<RefundItem>> = HashMap::new();
-        for s in self.refund_repo.find_items_by_refund_ids(&refund_ids).await? {
+        for s in self
+            .refund_repo
+            .find_items_by_refund_ids(&refund_ids)
+            .await?
+        {
             if let Some(refund_id) = s.refund_id {
                 refund_stavke_map.entry(refund_id).or_default().push(s);
             }
@@ -267,7 +276,9 @@ impl OrderService {
 
         let mut refunds_map: HashMap<u64, Vec<RefundResponse>> = HashMap::new();
         for r in refunds {
-            let Some(order_id) = r.original_order_id else { continue };
+            let Some(order_id) = r.original_order_id else {
+                continue;
+            };
             let items = refund_stavke_map
                 .remove(&r.id)
                 .unwrap_or_default()
@@ -279,13 +290,16 @@ impl OrderService {
                     quantity: s.quantity.unwrap_or(0),
                 })
                 .collect();
-            refunds_map.entry(order_id).or_default().push(RefundResponse {
-                id: r.id,
-                original_order_id: r.original_order_id,
-                created_at: r.created_at.map(u_utc),
-                total_amount: r.total_amount.unwrap_or_default(),
-                items,
-            });
+            refunds_map
+                .entry(order_id)
+                .or_default()
+                .push(RefundResponse {
+                    id: r.id,
+                    original_order_id: r.original_order_id,
+                    created_at: r.created_at.map(u_utc),
+                    total_amount: r.total_amount.unwrap_or_default(),
+                    items,
+                });
         }
 
         Ok(orders

@@ -34,9 +34,9 @@ impl AuthService {
     }
 
     pub fn validiraj_jwt(&self, token: &str) -> Result<Claims, jsonwebtoken::errors::Error> {
-       use jsonwebtoken::{decode, DecodingKey, Validation};
+        use jsonwebtoken::{decode, DecodingKey, Validation};
 
-       let secret = self.config.jwt_secret.as_bytes();
+        let secret = self.config.jwt_secret.as_bytes();
         decode::<Claims>(
             token,
             &DecodingKey::from_secret(secret),
@@ -64,7 +64,8 @@ impl AuthService {
 
     pub async fn login(&self, dto: LoginRequest) -> Result<AuthResponse, ApiError> {
         // Ista poruka za nepostojećeg korisnika i pogrešnu lozinku - ne otkrivamo koja korisnička imena postoje
-        let pogresni_podaci = || ApiError::Unauthorized("Neispravno korisničko ime ili lozinka.".into());
+        let pogresni_podaci =
+            || ApiError::Unauthorized("Neispravno korisničko ime ili lozinka.".into());
 
         let user = self
             .user_repository
@@ -74,7 +75,10 @@ impl AuthService {
 
         // Greška ovde znači neispravan hash u bazi, ne pogrešnu lozinku
         let lozinka_ispravna = verify(&dto.password, &user.password).map_err(|e| {
-            ApiError::Internal(format!("Neispravan hash lozinke za '{}': {:?}", user.username, e))
+            ApiError::Internal(format!(
+                "Neispravan hash lozinke za '{}': {:?}",
+                user.username, e
+            ))
         })?;
 
         if !lozinka_ispravna {

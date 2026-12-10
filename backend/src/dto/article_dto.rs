@@ -186,8 +186,8 @@ impl ArticleResponse {
         // Računanje ukupnog stanja zaliha mora pre nego što `stocks` bude potrošen ispod
         let total_stock = article.get_total_stock(&rel.stocks, &rel.components, &lookup.stock);
 
-        let stocks = (!rel.stocks.is_empty())
-            .then(|| rel.stocks.into_iter().map(Into::into).collect());
+        let stocks =
+            (!rel.stocks.is_empty()).then(|| rel.stocks.into_iter().map(Into::into).collect());
 
         let composition = (!rel.components.is_empty()).then(|| {
             rel.components

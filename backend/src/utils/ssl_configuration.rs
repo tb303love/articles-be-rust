@@ -22,8 +22,8 @@ pub fn ucitaj_ssl_konfiguraciju() -> ServerConfig {
         .expect("Greška pri parsiranju ključa")
         .expect("Nije pronađen privatni ključ u key.pem");
 
-    // 4. Inicijalizacija Actix-kompatibilnog Ring provajdera za Rustls 0.23
-    let crypto_provider = rustls::crypto::ring::default_provider();
+    // 4. Inicijalizacija AWS-LC provajdera za Rustls 0.23
+    let crypto_provider = rustls::crypto::aws_lc_rs::default_provider();
 
     ServerConfig::builder_with_provider(crypto_provider.into())
         .with_safe_default_protocol_versions()

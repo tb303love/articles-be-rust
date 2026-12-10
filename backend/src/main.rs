@@ -21,7 +21,7 @@ use actix_web::web::Data;
 use actix_web::{middleware::ErrorHandlers, App, HttpServer};
 use config::AppConfig;
 use context::AppContext;
-use error_response::{_404, json_config, path_config, query_config};
+use error_response::{json_config, path_config, query_config, _404};
 use flexi_logger::{Cleanup, Criterion, FileSpec, Logger as FlexiLogger, Naming, WriteMode};
 use services::pokreni_windows_servis;
 use sqlx::MySqlPool;

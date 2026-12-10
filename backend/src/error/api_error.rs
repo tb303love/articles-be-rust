@@ -81,7 +81,9 @@ impl From<sqlx::Error> for ApiError {
                         )
                     }
                     PREDUGACKO => {
-                        return ApiError::BadRequest("Neka od unetih vrednosti je predugačka.".into())
+                        return ApiError::BadRequest(
+                            "Neka od unetih vrednosti je predugačka.".into(),
+                        )
                     }
                     VAN_OPSEGA => {
                         return ApiError::BadRequest("Neki od unetih brojeva je prevelik.".into())
