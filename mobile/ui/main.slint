@@ -1,58 +1,45 @@
-import { Button, Date, DatePickerPopup, LineEdit, ListView, ScrollView, TabWidget, VerticalBox, HorizontalBox } from "std-widgets.slint";
+import { Button, Date, TabWidget, VerticalBox } from "std-widgets.slint";
+import { PrijemSken, PrijemView } from "prijem.slint";
+import { ProdajaView } from "prodaja.slint";
+
 export { Date }
-
-export struct SkenLog {
-    vreme: string,
-    tekst: string,
-}
-
-export struct PrijemSken {
-    vreme: string,
-    tip: string,
-    detalji: string,
-}
 
 export component OgilenkoWindow inherits Window {
     in property <image> camera_frame;
+    in property <string> camera_permission_status: "";
+    in property <bool> camera_permission_waiting: false;
     in-out property <int> aktivni_tab: 0; // 0 = Prodaja, 1 = Prijem
 
-    // Podaci za Prodaju
-    in property <[SkenLog]> prodaja_logovi: [];
+    // Kratkotrajna potvrda skena u Prodaji
+    in-out property <bool> prodaja_toast_otvoren: false;
+    in-out property <string> prodaja_toast_barkod: "";
+    in-out property <int> prodaja_toast_sekvenca: 0;
+
     in property <[PrijemSken]> prijem_skenovi: [];
 
     // Polja forme za Prijem robe (StockReceiptRequest)
     in-out property <string> prijem_barkod: "";
-    in-out property <string> prijem_kolicina: "1";
-    in-out property <string> prijem_rok: "";       // Rok se unosi kroz kalendar ili očitava sa barkoda/OCR-a
-    in property <bool> prijem_rok_u_barkodu: false;
-    in property <bool> prijem_gs1_u_podacima: false;
-    in property <bool> prijem_gs1_standarda: false;
-    in property <bool> prijem_ean: false;
-    in property <string> prijem_gtin: "";
-    in property <string> prijem_tip_barkoda: "";
-    in property <string> prijem_tip_smernice: "";
-    in property <string> prijem_tip_potvrda: "";
-    in property <bool> prijem_tip_potvrdjen: false;
-    in property <bool> prijem_paket: false;
+    in-out property <string> prijem_artikal_barkod: "";
+    in-out property <string> prijem_kolicina: "";
+    in-out property <string> prijem_rok: "";
+    in property <bool> prijem_kod_podrzan: true;
     in-out property <Date> prijem_date: { day: 1, month: 1, year: 2027 };
     in-out property <string> prijem_serija: "";    // Batch number (opciono)
-    in property <string> prijem_dijagnostika: "";
     in property <string> prijem_status: "";
     in-out property <bool> prijem_modal_otvoren: false;
-    in-out property <string> prijem_modal_naslov: "";
-    in-out property <string> prijem_modal_detalji: "";
 
     callback posalji_prijem(string, string, string, string);
     callback rok_izabran(int, int, int);
-    callback potvrdi_prijem_tip(bool);
+    callback ponovi_prijem_sken();
+    callback ponovi_dozvolu_za_kameru();
 
     VerticalBox {
         padding: 10px;
         spacing: 8px;
 
-        // 1. Zajednička kamera u vrhu ekrana
+        // Zajednička kamera iznad oba taba
         if root.aktivni_tab == 0 || root.prijem_barkod == "": Rectangle {
-            height: 200px;
+            height: (root.width - 20px) * 0.5;
             background: #111;
             border-radius: 8px;
             clip: true;
@@ -61,307 +48,77 @@ export component OgilenkoWindow inherits Window {
                 width: 100%;
                 height: 100%;
                 source: root.camera_frame;
-                image-fit: contain;
+                image-fit: fill;
             }
 
             Rectangle {
-                width: 80%;
-                height: 2px;
-                background: #ff3b30;
+                width: 100%;
+                height: 100%;
+                background: transparent;
+                border-width: 2px;
+                border-color: #ff3b30;
+                border-radius: 8px;
             }
         }
 
-        // 2. Dva režima rada: Prodaja i Prijem
+        if root.aktivni_tab == 0 || root.prijem_barkod == "": Text {
+            text: "Skenira se samo oblast unutar crvenog okvira. Približite barkod ako je sitan.";
+            wrap: word-wrap;
+            color: #555;
+        }
+
+        if root.camera_permission_status != "": VerticalBox {
+            spacing: 4px;
+
+            Text {
+                text: root.camera_permission_status;
+                wrap: word-wrap;
+                color: #b3261e;
+            }
+
+            Button {
+                text: root.camera_permission_waiting ? "Čekam odgovor…" : "Pokušaj ponovo";
+                enabled: !root.camera_permission_waiting;
+                clicked => root.ponovi_dozvolu_za_kameru();
+            }
+        }
+
         TabWidget {
             vertical-stretch: 1;
             current-index <=> root.aktivni_tab;
 
             Tab {
                 title: "Prodaja";
-                VerticalBox {
-                    Text {
-                        text: "Skeniraj artikal za trenutnu prodaju:";
-                        font-size: 13px;
-                        color: #555;
-                    }
-                    ListView {
-                        vertical-stretch: 1;
-                        for log in root.prodaja_logovi: VerticalLayout {
-                            Rectangle {
-                                height: 72px;
-                                HorizontalBox {
-                                    Text {
-                                        width: 100%;
-                                        text: log.vreme + " - " + log.tekst;
-                                        wrap: word-wrap;
-                                        vertical-alignment: center;
-                                        color: #333;
-                                        font-weight: 600;
-                                    }
-                                }
-                            }
-                            // Donja linija (umesto border-bottom-width)
-                            Rectangle {
-                                height: 1px;
-                                background: #eeeeee;
-                            }
-                        }
 
-                    }
+                ProdajaView {
+                    width: 100%;
+                    height: 100%;
+                    toast_otvoren: root.prodaja_toast_otvoren;
+                    toast_barkod: root.prodaja_toast_barkod;
                 }
             }
 
             Tab {
                 title: "Prijem robe";
-                ScrollView {
-                    vertical-stretch: 1;
 
-                    VerticalBox {
-                        width: 100%;
-                        spacing: 8px;
-
-                    if root.prijem_skenovi.length > 0: VerticalBox {
-                        spacing: 3px;
-                        Text {
-                            text: "Skenirani standardi — dodirnite za detalje";
-                            font-weight: 700;
-                            font-size: 12px;
-                        }
-                        ListView {
-                            height: 76px;
-                            for sken in root.prijem_skenovi: Button {
-                                width: 100%;
-                                height: 36px;
-                                text: sken.vreme + " · " + sken.tip;
-                                clicked => {
-                                    root.prijem_modal_naslov = sken.tip + " — " + sken.vreme;
-                                    root.prijem_modal_detalji = sken.detalji;
-                                    root.prijem_modal_otvoren = true;
-                                }
-                            }
-                        }
-                    }
-
-                    if root.prijem_barkod == "": Text {
-                        text: "Usmerite kameru ka barkodu artikla. Polja za unos će se prikazati nakon uspešnog skeniranja.";
-                        wrap: word-wrap;
-                        color: #555;
-                    }
-
-                    if root.prijem_barkod != "": VerticalBox {
-                        spacing: 8px;
-
-                        if root.prijem_ean: Text {
-                            text: "EAN sadrži identifikator artikla; količina, LOT i rok nisu kodirani u ovom barkodu. Detalji su prikazani u modalu.";
-                            wrap: word-wrap;
-                            color: #555;
-                        }
-
-                        Rectangle {
-                            background: #fff8e1;
-                            border-radius: 6px;
-                            VerticalBox {
-                                padding: 8px;
-                                spacing: 4px;
-                                Text {
-                                    text: "TEST — proverite predlog dekodera";
-                                    font-weight: 700;
-                                }
-                                Text {
-                                    text: "Prepoznat tip: " + root.prijem_tip_barkoda;
-                                    wrap: word-wrap;
-                                    font-weight: 700;
-                                }
-                                Text {
-                                    text: root.prijem_tip_smernice;
-                                    wrap: word-wrap;
-                                    font-size: 12px;
-                                }
-                                Text {
-                                    text: root.prijem_dijagnostika;
-                                    wrap: word-wrap;
-                                    font-size: 11px;
-                                    color: #555;
-                                }
-                                HorizontalBox {
-                                    spacing: 6px;
-                                    Button {
-                                        width: 50%;
-                                        text: "Da, tačno";
-                                        clicked => root.potvrdi_prijem_tip(true);
-                                    }
-                                    Button {
-                                        width: 50%;
-                                        text: "Ne, pogrešno";
-                                        clicked => root.potvrdi_prijem_tip(false);
-                                    }
-                                }
-                                Text {
-                                    text: root.prijem_tip_potvrda;
-                                    wrap: word-wrap;
-                                    font-size: 12px;
-                                    font-weight: 600;
-                                }
-                            }
-                        }
-
-                        if root.prijem_paket: Text {
-                            text: "Paket/omotno pakovanje je prepoznato. Prijem paketa još nije podržan; skeniranje je samo informativno.";
-                            wrap: word-wrap;
-                            color: #8a4b08;
-                            font-weight: 700;
-                        }
-
-                        if root.prijem_gs1_u_podacima: VerticalBox {
-                            spacing: 6px;
-                            Text {
-                                text: "GS1 prošireni barkod — očitani podaci";
-                                font-weight: 700;
-                            }
-                            Text {
-                                text: (root.prijem_paket ? "GTIN u paketu: " : "Proizvod (GTIN): ") + root.prijem_gtin;
-                                wrap: word-wrap;
-                            }
-                            Text {
-                                text: "Količina: " + root.prijem_kolicina;
-                            }
-                            Text {
-                                text: "Lot: " + root.prijem_serija;
-                                wrap: word-wrap;
-                            }
-                            Text {
-                                text: root.prijem_rok == "" ? "Rok trajanja nije očitan." : "Rok trajanja: " + root.prijem_rok;
-                                wrap: word-wrap;
-                            }
-                        }
-
-                        if root.prijem_gs1_standarda && !root.prijem_gs1_u_podacima && !root.prijem_paket: Text {
-                            text: "GS1 standard je prepoznat, ali neka polja nedostaju. Dopunite ih u ručnoj formi ispod.";
-                            wrap: word-wrap;
-                            color: #8a4b08;
-                            font-weight: 600;
-                        }
-
-                        if !root.prijem_ean: VerticalBox {
-                            spacing: 8px;
-                            if root.prijem_gtin != "": Text {
-                                text: "Artikal (GTIN): " + root.prijem_gtin;
-                                wrap: word-wrap;
-                            }
-                            LineEdit {
-                                placeholder-text: "Količina (npr. 12)";
-                                input-type: number;
-                                text <=> root.prijem_kolicina;
-                            }
-                            Button {
-                                width: 100%;
-                                text: root.prijem_rok == "" ? "Izaberite rok trajanja" : "Promenite rok trajanja";
-                                clicked => date-picker.show();
-                            }
-                            Text {
-                                width: 100%;
-                                text: root.prijem_rok == "" ? "Rok će se prikazati ovde nakon očitavanja ili izbora kalendarom." : "Rok trajanja: " + root.prijem_rok;
-                                wrap: word-wrap;
-                                vertical-alignment: center;
-                            }
-                            LineEdit {
-                                placeholder-text: "Broj serije / lot (opciono)";
-                                text <=> root.prijem_serija;
-                            }
-                        }
-
-                        if !root.prijem_paket && !root.prijem_ean && root.prijem_tip_potvrdjen: Button {
-                            text: "Sačuvaj prijem na lager";
-                            primary: true;
-                            clicked => {
-                                root.posalji_prijem(
-                                    root.prijem_gtin != "" ? root.prijem_gtin : root.prijem_barkod,
-                                    root.prijem_kolicina,
-                                    root.prijem_rok,
-                                    root.prijem_serija
-                                );
-                            }
-                        }
-
-                        if !root.prijem_paket && !root.prijem_tip_potvrdjen: Text {
-                            text: "Potvrdite da je tip barkoda pravilno prepoznat pre čuvanja prijema.";
-                            wrap: word-wrap;
-                            color: #8a4b08;
-                        }
-                    }
-
-                    Text {
-                        text: root.prijem_status;
-                        wrap: word-wrap;
-                        font-weight: 700;
-                        color: #0d47a1;
-                    }
-                    }
-                }
-            }
-        }
-    }
-
-    date-picker := DatePickerPopup {
-        x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
-        date: root.prijem_date;
-        accepted(date) => {
-            root.prijem_date = date;
-            root.rok_izabran(date.year, date.month, date.day);
-            date-picker.close();
-        }
-        canceled => date-picker.close();
-    }
-
-    if root.prijem_modal_otvoren: Rectangle {
-        x: 0;
-        y: 0;
-        width: root.width;
-        height: root.height;
-        background: #99000000;
-
-        Rectangle {
-            x: (root.width - self.width) / 2;
-            y: (root.height - self.height) / 2;
-            width: root.width * 0.9;
-            height: root.height * 0.78;
-            background: #ffffff;
-            border-radius: 10px;
-
-            VerticalBox {
-                padding: 12px;
-                spacing: 8px;
-
-                Text {
+                PrijemView {
                     width: 100%;
-                    text: root.prijem_modal_naslov;
-                    font-weight: 700;
-                    font-size: 16px;
-                    wrap: word-wrap;
-                }
-
-                ScrollView {
-                    width: 100%;
-                    vertical-stretch: 1;
-
-                    VerticalBox {
-                        width: 100%;
-                        Text {
-                            width: 100%;
-                            text: root.prijem_modal_detalji;
-                            wrap: word-wrap;
-                            vertical-alignment: top;
-                        }
+                    height: 100%;
+                    prijem_skenovi: root.prijem_skenovi;
+                    prijem_barkod <=> root.prijem_barkod;
+                    prijem_artikal_barkod <=> root.prijem_artikal_barkod;
+                    prijem_kolicina <=> root.prijem_kolicina;
+                    prijem_rok <=> root.prijem_rok;
+                    prijem_kod_podrzan: root.prijem_kod_podrzan;
+                    prijem_date <=> root.prijem_date;
+                    prijem_serija <=> root.prijem_serija;
+                    prijem_status: root.prijem_status;
+                    prijem_modal_otvoren <=> root.prijem_modal_otvoren;
+                    posalji_prijem(barkod, kolicina, rok, serija) => {
+                        root.posalji_prijem(barkod, kolicina, rok, serija);
                     }
-                }
-
-                Button {
-                    width: 100%;
-                    text: "Zatvori";
-                    clicked => {
-                        root.prijem_modal_otvoren = false;
-                    }
+                    rok_izabran(year, month, day) => root.rok_izabran(year, month, day);
+                    ponovi_prijem_sken => root.ponovi_prijem_sken();
                 }
             }
         }

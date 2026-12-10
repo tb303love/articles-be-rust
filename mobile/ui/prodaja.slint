@@ -1,0 +1,49 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export component ProdajaView inherits Rectangle {
+    in property <bool> toast_otvoren: false;
+    in property <string> toast_barkod: "";
+
+    width: 100%;
+    height: 100%;
+    background: transparent;
+
+    VerticalBox {
+        padding: 10px;
+        spacing: 8px;
+
+        Text {
+            text: "Skenirajte barkod artikla za prodaju.";
+            font-size: 13px;
+            color: #555;
+        }
+    }
+
+    if root.toast_otvoren: Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 24px;
+        width: root.width * 0.9;
+        height: 72px;
+        background: #323232;
+        border-radius: 10px;
+
+        VerticalBox {
+            padding: 10px;
+            spacing: 4px;
+
+            Text {
+                width: 100%;
+                text: "Barkod skeniran";
+                font-weight: 700;
+                color: #ffffff;
+            }
+
+            Text {
+                width: 100%;
+                text: root.toast_barkod;
+                wrap: word-wrap;
+                color: #ffffff;
+            }
+        }
+    }
+}

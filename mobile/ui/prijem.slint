@@ -1,0 +1,225 @@
+import {
+    Button,
+    Date,
+    DatePickerPopup,
+    LineEdit,
+    ListView,
+    ScrollView,
+    VerticalBox,
+} from "std-widgets.slint";
+
+export struct PrijemSken {
+    vreme: string,
+    tip: string,
+    detalji: string,
+}
+
+export component PrijemView inherits Rectangle {
+    in property <[PrijemSken]> prijem_skenovi: [];
+    in-out property <string> prijem_barkod: "";
+    in-out property <string> prijem_artikal_barkod: "";
+    in-out property <string> prijem_kolicina: "";
+    in-out property <string> prijem_rok: "";
+    in property <bool> prijem_kod_podrzan: true;
+    in-out property <Date> prijem_date: { day: 1, month: 1, year: 2027 };
+    in-out property <string> prijem_serija: "";
+    in property <string> prijem_status: "";
+
+    in-out property <bool> prijem_modal_otvoren: false;
+    in-out property <string> prijem_modal_naslov: "";
+    in-out property <string> prijem_modal_detalji: "";
+
+    callback posalji_prijem(string, string, string, string);
+    callback rok_izabran(int, int, int);
+    callback ponovi_prijem_sken();
+
+    width: 100%;
+    height: 100%;
+    background: transparent;
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+
+        VerticalBox {
+            width: 100%;
+            padding: 10px;
+            spacing: 8px;
+
+            if root.prijem_skenovi.length > 0: VerticalBox {
+                spacing: 3px;
+
+                Text {
+                    text: "Skenovi prijema — dodirnite za detalje";
+                    font-weight: 700;
+                    font-size: 12px;
+                }
+
+                ListView {
+                    height: 76px;
+                    for sken in root.prijem_skenovi: Button {
+                        width: 100%;
+                        height: 36px;
+                        text: sken.vreme + " · " + sken.tip;
+                        clicked => {
+                            root.prijem_modal_naslov = sken.tip + " — " + sken.vreme;
+                            root.prijem_modal_detalji = sken.detalji;
+                            root.prijem_modal_otvoren = true;
+                        }
+                    }
+                }
+            }
+
+            if root.prijem_barkod == "": Text {
+                text: "Skenirajte EAN-8 ili EAN-13 barkod artikla. Zatim unesite količinu i izaberite rok trajanja u kalendaru; lot je opcioni.";
+                wrap: word-wrap;
+                color: #555;
+            }
+
+            if root.prijem_barkod != "": VerticalBox {
+                spacing: 8px;
+
+                if !root.prijem_kod_podrzan: VerticalBox {
+                    spacing: 6px;
+
+                    Text {
+                        text: "Ovaj format nije podržan. Prijem trenutno prihvata samo EAN-8 i EAN-13.";
+                        wrap: word-wrap;
+                        color: #8a4b08;
+                        font-weight: 700;
+                    }
+
+                    Button {
+                        text: "Skeniraj ponovo";
+                        clicked => root.ponovi_prijem_sken();
+                    }
+                }
+
+                if root.prijem_kod_podrzan: VerticalBox {
+                    spacing: 8px;
+
+                    Text {
+                        text: "Skenirani EAN: " + root.prijem_artikal_barkod;
+                        wrap: word-wrap;
+                        font-weight: 700;
+                    }
+
+                    LineEdit {
+                        placeholder-text: "Količina (obavezno, npr. 12)";
+                        input-type: number;
+                        text <=> root.prijem_kolicina;
+                    }
+
+                    Button {
+                        width: 100%;
+                        text: root.prijem_rok == "" ? "Izaberite rok trajanja *" : "Promenite rok trajanja";
+                        clicked => date-picker.show();
+                    }
+
+                    Text {
+                        width: 100%;
+                        text: root.prijem_rok == "" ? "Rok trajanja je obavezan." : "Rok trajanja: " + root.prijem_rok;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+
+                    LineEdit {
+                        placeholder-text: "Broj serije / lot (opciono)";
+                        text <=> root.prijem_serija;
+                    }
+
+                    Button {
+                        text: "Skeniraj drugi artikal";
+                        clicked => root.ponovi_prijem_sken();
+                    }
+
+                    Button {
+                        text: "Sačuvaj prijem na lager";
+                        primary: true;
+                        enabled: root.prijem_artikal_barkod != "" && root.prijem_kolicina != "" && root.prijem_rok != "";
+                        clicked => {
+                            root.posalji_prijem(
+                                root.prijem_artikal_barkod,
+                                root.prijem_kolicina,
+                                root.prijem_rok,
+                                root.prijem_serija);
+                        }
+                    }
+                }
+            }
+
+            Text {
+                text: root.prijem_status;
+                wrap: word-wrap;
+                font-weight: 700;
+                color: #0d47a1;
+            }
+        }
+    }
+
+    date-picker := DatePickerPopup {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        date: root.prijem_date;
+        accepted(date) => {
+            root.prijem_date = date;
+            root.rok_izabran(date.year, date.month, date.day);
+            date-picker.close();
+        }
+        canceled => date-picker.close();
+    }
+
+    if root.prijem_modal_otvoren: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #99000000;
+
+        Rectangle {
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            width: root.width * 0.9;
+            height: root.height * 0.78;
+            background: #ffffff;
+            border-radius: 10px;
+
+            VerticalBox {
+                padding: 12px;
+                spacing: 8px;
+
+                Text {
+                    width: 100%;
+                    text: root.prijem_modal_naslov;
+                    font-weight: 700;
+                    font-size: 16px;
+                    wrap: word-wrap;
+                }
+
+                ScrollView {
+                    width: 100%;
+                    vertical-stretch: 1;
+
+                    VerticalBox {
+                        width: 100%;
+
+                        Text {
+                            width: 100%;
+                            text: root.prijem_modal_detalji;
+                            wrap: word-wrap;
+                            vertical-alignment: top;
+                        }
+                    }
+                }
+
+                Button {
+                    width: 100%;
+                    text: "Zatvori";
+                    clicked => {
+                        root.prijem_modal_otvoren = false;
+                    }
+                }
+            }
+        }
+    }
+}
