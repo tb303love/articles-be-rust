@@ -1,19 +1,20 @@
-use std::ffi::{c_void, CStr, CString};
+use super::scanning::ScanConfirmation;
+use std::ffi::{CStr, CString, c_void};
 use std::ptr;
 use std::sync::{
+    Arc,
     atomic::{AtomicBool, AtomicU32, Ordering},
     mpsc::sync_channel,
-    Arc,
 };
 use std::time::{Duration, Instant};
 
 use jni::{objects::JObject, refs::Global, vm::JavaVM};
 use ndk::media::image_reader::{AcquireResult, ImageFormat, ImageReader};
-use slint::{android::AndroidApp, Image, Weak};
+use slint::{Image, Weak, android::AndroidApp};
 
 use crate::{
-    barcode, expiration_ocr, expiration_ocr::OcrFrame, scan_throttle::ScanThrottle,
-    sound::BeepSignal, ui_logic, OgilenkoWindow,
+    OgilenkoWindow, barcode, expiration_ocr, expiration_ocr::OcrFrame, scan_throttle::ScanThrottle,
+    sound::BeepSignal, ui_logic,
 };
 
 #[link(name = "camera2ndk")]
@@ -51,6 +52,7 @@ pub fn pokreni_ndk_kameru(
     let ocr_aktivan_za_listener = Arc::clone(&ocr_aktivan);
     let ocr_sesija_za_listener = Arc::clone(&ocr_sesija);
     let mut kontrola_skeniranja = ScanThrottle::default();
+    let mut potvrda_skena = ScanConfirmation::default();
     let mut poslednji_preview: Option<Instant> = None;
     let mut poslednji_ocr_pokusaj: Option<Instant> = None;
 
@@ -108,9 +110,9 @@ pub fn pokreni_ndk_kameru(
             // B) Dekodiranje se ograničava na 10 pokušaja u sekundi i pauzira između skenova.
             if kontrola_skeniranja.should_decode(Instant::now()) {
                 let ugao = ugao_za_listener.load(Ordering::Relaxed);
-                if let Some(sken) =
-                    barcode::dekodiraj_barkod(y_bytes, width as u32, height as u32, stride, ugao)
-                {
+                let kandidat =
+                    barcode::dekodiraj_barkod(y_bytes, width as u32, height as u32, stride, ugao);
+                if let Some(sken) = potvrda_skena.observe(kandidat) {
                     kontrola_skeniranja.register_scan(Instant::now());
                     if let Some(signal) = &zvucni_signal {
                         signal.beep();

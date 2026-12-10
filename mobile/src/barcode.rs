@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
 use rxing::{
-    common::HybridBinarizer, BarcodeFormat, BinaryBitmap, DecodeHints, Luma8LuminanceSource,
-    MultiFormatReader, Reader,
+    BarcodeFormat, BinaryBitmap, DecodeHints, Luma8LuminanceSource, MultiFormatReader, Point,
+    Reader, common::HybridBinarizer,
 };
 use shared::is_gs1_element_string;
 use slint::{Rgb8Pixel, SharedPixelBuffer};
@@ -12,6 +12,8 @@ pub struct DecodedBarcode {
     pub text: String,
     pub format: BarcodeFormat,
 }
+
+const MIN_BARCODE_SPAN_PX: f32 = 100.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BarcodeClassification {
@@ -67,17 +69,6 @@ pub fn klasifikuj_barkod(format: BarcodeFormat, text: &str) -> BarcodeClassifica
             guidance: "Format barkoda je prikazan radi testiranja; proverite da li odgovara oznaci na ambalaži.",
         },
     }
-}
-
-pub fn je_gs1_standard_za_prijem(
-    format: BarcodeFormat,
-    classification: BarcodeClassification,
-) -> bool {
-    matches!(format, BarcodeFormat::CODE_128 | BarcodeFormat::DATA_MATRIX)
-        && matches!(
-            classification.name,
-            "GS1-128" | "GS1 DataMatrix" | "GS1 Digital Link (Data Matrix)"
-        )
 }
 
 fn is_gs1_digital_link(text: &str) -> bool {
@@ -189,9 +180,10 @@ pub fn dekodiraj_barkod(
 ) -> Option<DecodedBarcode> {
     let (rotated_luma, rotated_width, rotated_height) =
         rotiraj_y_kadar(luma_data, width, height, stride, rotation_degrees)?;
+    let (scan_luma, scan_width, scan_height) =
+        izrezi_scan_oblast(&rotated_luma, rotated_width, rotated_height)?;
 
-    // Prosleđujemo rotiranu sliku u Luma8LuminanceSource.
-    let source = Luma8LuminanceSource::new(rotated_luma, rotated_width, rotated_height).ok()?;
+    let source = Luma8LuminanceSource::new(scan_luma, scan_width, scan_height).ok()?;
     let binarizer = HybridBinarizer::new(source);
     let mut bitmap = BinaryBitmap::new(binarizer);
 
@@ -202,6 +194,9 @@ pub fn dekodiraj_barkod(
     for priority_group in FORMAT_PRIORITIES {
         hints.PossibleFormats = Some(priority_group.iter().copied().collect::<HashSet<_>>());
         if let Ok(result) = reader.decode_with_hints(&mut bitmap, &hints) {
+            if !ima_minimalnu_velicinu(result.getPoints()) {
+                continue;
+            }
             return Some(DecodedBarcode {
                 text: result.getText().to_string(),
                 format: *result.getBarcodeFormat(),
@@ -222,22 +217,81 @@ pub fn y_u_slint_sliku(
     let (rotated_luma, rotated_width, rotated_height) =
         rotiraj_y_kadar(y_plane, width, height, stride, rotation_degrees)
             .expect("neispravan Y kanal ili ugao rotacije kamere");
-    let mut pixel_buffer = SharedPixelBuffer::<Rgb8Pixel>::new(rotated_width, rotated_height);
+    let (scan_luma, scan_width, scan_height) =
+        izrezi_scan_oblast(&rotated_luma, rotated_width, rotated_height)
+            .expect("neispravna oblast za skeniranje kamere");
+    let mut pixel_buffer = SharedPixelBuffer::<Rgb8Pixel>::new(scan_width, scan_height);
     let dst = pixel_buffer.make_mut_slice();
 
-    for (pixel, y) in dst.iter_mut().zip(rotated_luma) {
+    for (pixel, y) in dst.iter_mut().zip(scan_luma) {
         *pixel = Rgb8Pixel { r: y, g: y, b: y };
     }
     pixel_buffer
 }
 
+fn izrezi_scan_oblast(luma: &[u8], width: u32, height: u32) -> Option<(Vec<u8>, u32, u32)> {
+    let width = width as usize;
+    let height = height as usize;
+    if width == 0 || height == 0 || luma.len() < width.checked_mul(height)? {
+        return None;
+    }
+
+    let (crop_width, crop_height) = if width <= height {
+        (width * 4 / 5, height * 3 / 10)
+    } else {
+        (width * 3 / 4, height / 2)
+    };
+    if crop_width == 0 || crop_height == 0 {
+        return None;
+    }
+
+    let left = (width - crop_width) / 2;
+    let top = (height - crop_height) / 2;
+    let mut cropped = Vec::with_capacity(crop_width.checked_mul(crop_height)?);
+    for row in top..top + crop_height {
+        let start = row.checked_mul(width)?.checked_add(left)?;
+        cropped.extend_from_slice(&luma[start..start + crop_width]);
+    }
+
+    Some((cropped, crop_width as u32, crop_height as u32))
+}
+
+fn ima_minimalnu_velicinu(points: &[Point]) -> bool {
+    if points.len() < 2
+        || points
+            .iter()
+            .any(|point| !point.x.is_finite() || !point.y.is_finite())
+    {
+        return false;
+    }
+
+    let min_x = points
+        .iter()
+        .map(|point| point.x)
+        .fold(f32::INFINITY, f32::min);
+    let max_x = points
+        .iter()
+        .map(|point| point.x)
+        .fold(f32::NEG_INFINITY, f32::max);
+    let min_y = points
+        .iter()
+        .map(|point| point.y)
+        .fold(f32::INFINITY, f32::min);
+    let max_y = points
+        .iter()
+        .map(|point| point.y)
+        .fold(f32::NEG_INFINITY, f32::max);
+
+    (max_x - min_x).max(max_y - min_y) >= MIN_BARCODE_SPAN_PX
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        je_gs1_standard_za_prijem, klasifikuj_barkod, naziv_formata, rotiraj_y_kadar,
-        tekst_za_dijagnostiku, DecodedBarcode, FORMAT_PRIORITIES,
+        DecodedBarcode, FORMAT_PRIORITIES, ima_minimalnu_velicinu, izrezi_scan_oblast,
+        klasifikuj_barkod, naziv_formata, rotiraj_y_kadar, tekst_za_dijagnostiku,
     };
-    use rxing::BarcodeFormat;
+    use rxing::{BarcodeFormat, Point};
 
     fn dekodiraj_po_prioritetu<T>(
         mut dekodiraj_grupu: impl FnMut(&[BarcodeFormat]) -> Option<T>,
@@ -280,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn classifies_gs1_formats_and_retail_gtins_for_test_ui() {
+    fn classifies_gs1_formats_and_retail_gtins() {
         assert_eq!(
             klasifikuj_barkod(BarcodeFormat::CODE_128, "]C10101234567890128").name,
             "GS1-128"
@@ -309,30 +363,6 @@ mod tests {
             klasifikuj_barkod(BarcodeFormat::CODE_128, "plain code 128").name,
             "Code 128 (GS1 nije potvrđen)"
         );
-
-        assert!(je_gs1_standard_za_prijem(
-            BarcodeFormat::CODE_128,
-            klasifikuj_barkod(BarcodeFormat::CODE_128, "]C10101234567890128")
-        ));
-        assert!(je_gs1_standard_za_prijem(
-            BarcodeFormat::DATA_MATRIX,
-            klasifikuj_barkod(BarcodeFormat::DATA_MATRIX, "]d20101234567890128")
-        ));
-        assert!(je_gs1_standard_za_prijem(
-            BarcodeFormat::DATA_MATRIX,
-            klasifikuj_barkod(
-                BarcodeFormat::DATA_MATRIX,
-                "https://id.gs1.org/01/01234567890128"
-            )
-        ));
-        assert!(!je_gs1_standard_za_prijem(
-            BarcodeFormat::EAN_13,
-            klasifikuj_barkod(BarcodeFormat::EAN_13, "4006381333931")
-        ));
-        assert!(!je_gs1_standard_za_prijem(
-            BarcodeFormat::CODE_128,
-            klasifikuj_barkod(BarcodeFormat::CODE_128, "plain code 128")
-        ));
     }
 
     #[test]
@@ -355,5 +385,33 @@ mod tests {
         let (rotated, width, height) = rotiraj_y_kadar(&padded_frame, 2, 3, 3, 270).unwrap();
         assert_eq!((width, height), (3, 2));
         assert_eq!(rotated, [2, 4, 6, 1, 3, 5]);
+    }
+
+    #[test]
+    fn crops_a_centered_scan_region_for_portrait_and_landscape_frames() {
+        let portrait = (0..200).map(|pixel| pixel as u8).collect::<Vec<_>>();
+        let (crop, width, height) = izrezi_scan_oblast(&portrait, 10, 20).unwrap();
+        assert_eq!((width, height), (8, 6));
+        assert_eq!(crop[0], 71);
+        assert_eq!(*crop.last().unwrap(), 128);
+
+        let landscape = (0..200).map(|pixel| pixel as u8).collect::<Vec<_>>();
+        let (crop, width, height) = izrezi_scan_oblast(&landscape, 20, 10).unwrap();
+        assert_eq!((width, height), (15, 5));
+        assert_eq!(crop[0], 42);
+        assert_eq!(*crop.last().unwrap(), 136);
+    }
+
+    #[test]
+    fn rejects_barcodes_smaller_than_one_hundred_pixels() {
+        assert!(ima_minimalnu_velicinu(&[
+            Point { x: 10.0, y: 20.0 },
+            Point { x: 110.0, y: 20.0 },
+        ]));
+        assert!(!ima_minimalnu_velicinu(&[
+            Point { x: 10.0, y: 20.0 },
+            Point { x: 109.0, y: 20.0 },
+        ]));
+        assert!(!ima_minimalnu_velicinu(&[]));
     }
 }
