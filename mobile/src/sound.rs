@@ -36,16 +36,23 @@ impl BeepSignal {
             .z()
         });
 
-        if let Err(error) = result {
-            log::warn!("Ne mogu da pustim zvučni signal skenera: {error}");
+        match result {
+            Ok(true) => {}
+            Ok(false) => log::warn!("Android nije mogao da pokrene zvučni signal skenera"),
+            Err(error) => log::warn!("Ne mogu da pustim zvučni signal skenera: {error}"),
         }
     }
 }
 
 impl Drop for BeepSignal {
     fn drop(&mut self) {
-        if let Ok(mut env) = self.vm.attach_current_thread() {
-            let _ = env.call_method(&self.tone_generator, "release", "()V", &[]);
+        match self.vm.attach_current_thread() {
+            Ok(mut env) => {
+                if let Err(error) = env.call_method(&self.tone_generator, "release", "()V", &[]) {
+                    log::warn!("Ne mogu da oslobodim Android generator zvuka: {error}");
+                }
+            }
+            Err(error) => log::warn!("Ne mogu da se povežem sa Android JVM radi oslobađanja zvuka: {error}"),
         }
     }
 }
